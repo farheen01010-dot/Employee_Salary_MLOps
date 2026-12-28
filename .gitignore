@@ -17,3 +17,5 @@ dist/
 build/
 
 catboost_info/
+data/prediction_history.csv
+*.log

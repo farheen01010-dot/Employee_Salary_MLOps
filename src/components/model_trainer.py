@@ -1,8 +1,7 @@
+
 import os
 import sys
 from dataclasses import dataclass
-
-import numpy as np
 
 from sklearn.linear_model import LinearRegression
 from sklearn.tree import DecisionTreeRegressor
@@ -16,20 +15,32 @@ from catboost import CatBoostRegressor
 
 from src.exception import CustomException
 from src.logger import logger
-from src.utils import save_object, evaluate_models
+
+from src.utils import (
+    save_object,
+    evaluate_models,
+    save_evaluation_report
+)
 
 
 @dataclass
 class ModelTrainerConfig:
+
     trained_model_file_path = os.path.join(
         "artifacts",
         "model.pkl"
+    )
+
+    evaluation_report_file_path = os.path.join(
+        "artifacts",
+        "model_evaluation_report.csv"
     )
 
 
 class ModelTrainer:
 
     def __init__(self):
+
         self.model_trainer_config = ModelTrainerConfig()
 
     def initiate_model_trainer(self, train_array, test_array):
@@ -72,8 +83,9 @@ class ModelTrainer:
 
             }
 
-            logger.info("Evaluating models")
+            logger.info("Starting model evaluation")
 
+            # Evaluate all models
             model_report = evaluate_models(
                 X_train,
                 y_train,
@@ -82,39 +94,57 @@ class ModelTrainer:
                 models
             )
 
-            print("\n========== Model Scores ==========")
+            # Display evaluation results
+            print("\n========== Model Evaluation Report ==========")
 
-            for name, score in model_report.items():
-                print(f"{name:20s} : {score:.4f}")
+            for name, metrics in model_report.items():
 
-            print("==================================\n")
+                print(f"\n{name}")
 
-            best_model_score = max(model_report.values())
+                print(f"MAE      : {metrics['MAE']:.2f}")
 
+                print(f"RMSE     : {metrics['RMSE']:.2f}")
+
+                print(f"R2 Score : {metrics['R2 Score']:.4f}")
+
+            print("\n=============================================\n")
+
+            # Select the model with the highest R2 score
             best_model_name = max(
                 model_report,
-                key=model_report.get
+                key=lambda name: model_report[name]["R2 Score"]
             )
 
             best_model = models[best_model_name]
 
-            logger.info(
-                f"Best Model : {best_model_name}"
-            )
+            best_model_score = model_report[best_model_name]["R2 Score"]
 
-            logger.info(
-                f"Best Score : {best_model_score}"
-            )
+            logger.info(f"Best Model: {best_model_name}")
 
+            logger.info(f"Best R2 Score: {best_model_score}")
+
+            # Save the best model
             save_object(
                 self.model_trainer_config.trained_model_file_path,
                 best_model
             )
 
-            print(f"Best Model : {best_model_name}")
-            print(f"Best Score : {best_model_score:.4f}")
+            # Save evaluation report
+            evaluation_df = save_evaluation_report(
+                model_report,
+                self.model_trainer_config.evaluation_report_file_path
+            )
+
+            print("\nSaved evaluation report:")
+            print(self.model_trainer_config.evaluation_report_file_path)
+
+            print("\nBest Model:", best_model_name)
+            print(f"Best R2 Score: {best_model_score:.4f}")
+
+            logger.info("Model evaluation report saved successfully")
 
             return best_model_score
 
         except Exception as e:
+
             raise CustomException(e, sys)
